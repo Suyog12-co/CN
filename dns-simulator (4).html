@@ -1,0 +1,1548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DNS Resolution Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --surface: #111827;
+    --surface2: #1a2235;
+    --border: rgba(99,179,237,0.15);
+    --border-active: rgba(99,179,237,0.5);
+    --accent: #63b3ed;
+    --accent2: #68d391;
+    --accent3: #f6ad55;
+    --accent4: #fc8181;
+    --text: #e2e8f0;
+    --text-muted: #718096;
+    --text-dim: #4a5568;
+    --purple: #b794f4;
+    --teal: #4fd1c5;
+    --pink: #f687b3;
+
+    --c-browser: #b794f4;
+    --c-resolver: #63b3ed;
+    --c-root: #f6ad55;
+    --c-tld: #68d391;
+    --c-auth: #fc8181;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(99,179,237,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(99,179,237,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 40px 24px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Header */
+  .header {
+    text-align: center;
+    margin-bottom: 48px;
+  }
+
+  .header .badge {
+    display: inline-block;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    color: var(--accent);
+    border: 1px solid var(--border-active);
+    padding: 4px 14px;
+    border-radius: 20px;
+    margin-bottom: 16px;
+    background: rgba(99,179,237,0.05);
+  }
+
+  .header h1 {
+    font-size: clamp(28px, 5vw, 48px);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    background: linear-gradient(135deg, #e2e8f0 0%, #63b3ed 60%, #b794f4 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 10px;
+  }
+
+  .header p {
+    color: var(--text-muted);
+    font-size: 15px;
+    font-weight: 400;
+  }
+
+  /* Input area */
+  .search-area {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 40px;
+    max-width: 640px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .domain-input-wrap {
+    flex: 1;
+    position: relative;
+  }
+
+  .domain-input-wrap .prefix {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    color: var(--text-dim);
+    pointer-events: none;
+  }
+
+  #domain-input {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 14px 14px 42px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  #domain-input:focus {
+    border-color: var(--border-active);
+    box-shadow: 0 0 0 3px rgba(99,179,237,0.1);
+  }
+
+  #domain-input::placeholder { color: var(--text-dim); }
+
+  .btn-resolve {
+    padding: 14px 28px;
+    background: var(--accent);
+    color: #0a0e1a;
+    border: none;
+    border-radius: 10px;
+    font-family: 'Syne', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+    white-space: nowrap;
+    letter-spacing: 0.02em;
+  }
+
+  .btn-resolve:hover { background: #90cdf4; box-shadow: 0 4px 20px rgba(99,179,237,0.3); }
+  .btn-resolve:active { transform: scale(0.97); }
+  .btn-resolve:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* Record type selector */
+  .record-type-row {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    margin-bottom: 36px;
+    flex-wrap: wrap;
+  }
+
+  .record-btn {
+    padding: 6px 16px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .record-btn:hover { border-color: var(--border-active); color: var(--text); }
+  .record-btn.active { background: rgba(99,179,237,0.12); border-color: var(--accent); color: var(--accent); }
+
+  /* Main layout */
+  .main-layout {
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    gap: 24px;
+    align-items: start;
+  }
+
+  @media (max-width: 768px) {
+    .main-layout { grid-template-columns: 1fr; }
+  }
+
+  /* Server nodes */
+  .servers-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    position: relative;
+  }
+
+  .server-node {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 20px;
+    position: relative;
+    transition: all 0.3s ease;
+    overflow: hidden;
+  }
+
+  .server-node::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+    background: var(--node-color, var(--border));
+    border-radius: 14px 0 0 14px;
+    transition: all 0.3s;
+  }
+
+  .server-node.active {
+    border-color: var(--node-color);
+    background: var(--surface2);
+    box-shadow: 0 0 30px rgba(0,0,0,0.3), 0 0 0 1px var(--node-color) inset;
+  }
+
+  .server-node.active::before {
+    width: 4px;
+  }
+
+  .server-node.done {
+    opacity: 0.6;
+  }
+
+  .server-node.done::after {
+    content: '✓';
+    position: absolute;
+    right: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 16px;
+    color: var(--accent2);
+  }
+
+  /* Connector line */
+  .connector {
+    width: 2px;
+    height: 20px;
+    background: var(--border);
+    margin: 0 auto;
+    position: relative;
+    transition: background 0.3s;
+  }
+
+  .connector.active-line {
+    background: var(--accent);
+  }
+
+  .connector .packet {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    top: -4px;
+    opacity: 0;
+  }
+
+  .connector .packet.going-down {
+    animation: travelDown 0.6s ease-in-out forwards;
+  }
+
+  .connector .packet.going-up {
+    animation: travelUp 0.6s ease-in-out forwards;
+  }
+
+  @keyframes travelDown {
+    0% { top: -4px; opacity: 1; }
+    100% { top: calc(100% - 4px); opacity: 1; }
+  }
+
+  @keyframes travelUp {
+    0% { top: calc(100% - 4px); opacity: 1; }
+    100% { top: -4px; opacity: 1; }
+  }
+
+  .node-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+
+  .node-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+    border: 1px solid var(--node-color, var(--border));
+    background: rgba(255,255,255,0.03);
+  }
+
+  .node-meta { flex: 1; }
+  .node-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 2px;
+  }
+
+  .node-subtitle {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .node-message {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--node-color, var(--text-muted));
+    background: rgba(0,0,0,0.2);
+    border-radius: 6px;
+    padding: 8px 10px;
+    margin-top: 8px;
+    min-height: 36px;
+    transition: all 0.3s;
+    border: 1px solid rgba(255,255,255,0.04);
+    display: none;
+  }
+
+  .node-message.visible { display: block; }
+
+  .cache-badge {
+    display: inline-block;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: rgba(104,211,145,0.15);
+    color: var(--accent2);
+    border: 1px solid rgba(104,211,145,0.3);
+    margin-left: 8px;
+    vertical-align: middle;
+  }
+
+  /* Right panel */
+  .right-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .panel-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 20px;
+  }
+
+  .panel-card h3 {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+  }
+
+  /* Steps log */
+  .step-item {
+    display: flex;
+    gap: 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+    opacity: 0;
+    transform: translateX(-8px);
+    transition: all 0.35s ease;
+  }
+
+  .step-item:last-child { border-bottom: none; }
+  .step-item.visible { opacity: 1; transform: translateX(0); }
+
+  .step-num {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: rgba(99,179,237,0.12);
+    border: 1px solid var(--border-active);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--accent);
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .step-text {
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
+
+  .step-text strong { color: var(--text); font-weight: 600; }
+
+  /* Result card */
+  .result-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    display: none;
+  }
+
+  .result-card.show { display: block; }
+
+  .result-card .result-label {
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+    font-weight: 700;
+  }
+
+  .result-ip {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--accent2);
+    margin-bottom: 12px;
+  }
+
+  .result-meta {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .result-meta-item {
+    background: rgba(0,0,0,0.2);
+    border-radius: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+  }
+
+  .result-meta-item .k {
+    font-size: 10px;
+    color: var(--text-dim);
+    font-family: 'JetBrains Mono', monospace;
+    margin-bottom: 3px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  .result-meta-item .v {
+    font-size: 13px;
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 600;
+  }
+
+  /* TTL bar */
+  .ttl-bar-wrap {
+    margin-top: 12px;
+  }
+
+  .ttl-bar-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-muted);
+    font-family: 'JetBrains Mono', monospace;
+    margin-bottom: 5px;
+  }
+
+  .ttl-bar {
+    height: 4px;
+    background: rgba(255,255,255,0.06);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .ttl-bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    background: var(--accent2);
+    width: 100%;
+    transition: width 1s linear;
+  }
+
+  /* Controls */
+  .controls {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+    justify-content: center;
+  }
+
+  .btn-step {
+    padding: 10px 24px;
+    border-radius: 8px;
+    border: 1px solid var(--border-active);
+    background: transparent;
+    color: var(--accent);
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.03em;
+  }
+
+  .btn-step:hover { background: rgba(99,179,237,0.1); }
+  .btn-step:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  .btn-auto {
+    padding: 10px 24px;
+    border-radius: 8px;
+    border: 1px solid rgba(104,211,145,0.4);
+    background: transparent;
+    color: var(--accent2);
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .btn-auto:hover { background: rgba(104,211,145,0.1); }
+  .btn-auto:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  .btn-reset {
+    padding: 10px 18px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .btn-reset:hover { border-color: var(--border-active); color: var(--text); }
+
+  /* Cache hit banner */
+  .cache-hit-banner {
+    background: rgba(104,211,145,0.08);
+    border: 1px solid rgba(104,211,145,0.3);
+    border-radius: 10px;
+    padding: 14px 18px;
+    display: none;
+    margin-bottom: 16px;
+    font-size: 13px;
+    color: var(--accent2);
+  }
+
+  .cache-hit-banner.show { display: flex; align-items: center; gap: 10px; }
+
+  .cache-hit-banner .icon { font-size: 20px; }
+
+  /* Speed indicator */
+  .speed-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  .speed-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--border);
+    transition: background 0.3s;
+  }
+
+  .speed-dot.lit { background: var(--accent2); box-shadow: 0 0 6px var(--accent2); }
+
+  .speed-label { font-size: 11px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; }
+
+  /* Pulse animation on active node */
+  @keyframes pulse-border {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(99,179,237,0.4); }
+    50% { box-shadow: 0 0 0 6px rgba(99,179,237,0); }
+  }
+
+  .server-node.active { animation: pulse-border 1.5s infinite; }
+
+  /* Glow on result */
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .result-card.show { animation: fadeInUp 0.4s ease; }
+
+  /* Progress bar at top */
+  .progress-track {
+    height: 2px;
+    background: var(--border);
+    border-radius: 2px;
+    margin-bottom: 32px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--purple));
+    border-radius: 2px;
+    width: 0%;
+    transition: width 0.4s ease;
+  }
+
+  /* Idle state hint */
+  .idle-hint {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--text-dim);
+    font-size: 13px;
+    font-family: 'JetBrains Mono', monospace;
+    display: none;
+  }
+
+  .idle-hint.show { display: block; }
+
+  /* CNAME chain */
+  .cname-chain {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 8px;
+    display: none;
+  }
+
+  .cname-chain.show { display: block; }
+  .cname-chain .arrow { color: var(--accent3); margin: 0 6px; }
+  .cname-chain .final { color: var(--accent2); }
+
+  /* ── Live Graph Packet Tracer ── */
+  .graph-tracer-section {
+    margin-top: 32px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px 24px 18px;
+    position: relative;
+    overflow: hidden;
+  }
+  .graph-tracer-section::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 0%, rgba(99,179,237,0.05) 0%, transparent 65%);
+    pointer-events: none;
+  }
+  .graph-tracer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .graph-tracer-header h3 {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .graph-live-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--accent2);
+    opacity: 0.4;
+    transition: opacity 0.4s;
+  }
+  .graph-live-badge.on { opacity: 1; }
+  .live-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--accent2);
+  }
+  .graph-live-badge.on .live-dot { animation: liveblink 1s infinite; }
+  @keyframes liveblink { 0%,100%{opacity:1} 50%{opacity:0.15} }
+  #graph-canvas { display: block; width: 100%; height: 200px; }
+  .graph-info-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 12px;
+    padding: 9px 14px;
+    background: rgba(0,0,0,0.22);
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    min-height: 36px;
+  }
+  .graph-route {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .graph-route .hl { color: var(--accent); font-weight: 600; }
+  .graph-hops {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+  .graph-hops b { color: var(--accent3); }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <div class="badge">COMPUTER NETWORKS · CN PROJECT</div>
+    <h1>DNS Resolution Simulator</h1>
+    <p>Watch how a domain name gets resolved to an IP address, step by step</p>
+  </div>
+
+  <div class="progress-track">
+    <div class="progress-fill" id="progress-fill"></div>
+  </div>
+
+  <div class="search-area">
+    <div class="domain-input-wrap">
+      <span class="prefix">⌘</span>
+      <input type="text" id="domain-input" placeholder="google.com" value="google.com" autocomplete="off" spellcheck="false"/>
+    </div>
+    <button class="btn-resolve" id="btn-resolve" onclick="startResolution()">Resolve</button>
+  </div>
+
+  <div class="record-type-row">
+    <button class="record-btn active" onclick="setRecordType('A', this)">A record</button>
+    <button class="record-btn" onclick="setRecordType('CNAME', this)">CNAME</button>
+    <button class="record-btn" onclick="setRecordType('MX', this)">MX record</button>
+  </div>
+
+  <div class="cache-hit-banner" id="cache-banner">
+    <span class="icon">⚡</span>
+    <div>
+      <strong>Cache hit!</strong> — This domain was recently resolved. Returning cached result instantly (skipping root → TLD → auth chain).
+    </div>
+  </div>
+
+  <div class="main-layout">
+    <!-- Left: Server nodes -->
+    <div class="servers-panel" id="servers-panel">
+
+      <!-- Browser -->
+      <div class="server-node" id="node-browser" style="--node-color: var(--c-browser)">
+        <div class="node-header">
+          <div class="node-icon">🖥️</div>
+          <div class="node-meta">
+            <div class="node-title">Your Browser</div>
+            <div class="node-subtitle">localhost · checks local cache first</div>
+          </div>
+        </div>
+        <div class="node-message" id="msg-browser"></div>
+      </div>
+
+      <div class="connector" id="conn-1"><div class="packet" id="pkt-1"></div></div>
+
+      <!-- Recursive Resolver -->
+      <div class="server-node" id="node-resolver" style="--node-color: var(--c-resolver)">
+        <div class="node-header">
+          <div class="node-icon">🔄</div>
+          <div class="node-meta">
+            <div class="node-title">Recursive Resolver</div>
+            <div class="node-subtitle">8.8.8.8 · your ISP's DNS server</div>
+          </div>
+        </div>
+        <div class="node-message" id="msg-resolver"></div>
+      </div>
+
+      <div class="connector" id="conn-2"><div class="packet" id="pkt-2"></div></div>
+
+      <!-- Root Nameserver -->
+      <div class="server-node" id="node-root" style="--node-color: var(--c-root)">
+        <div class="node-header">
+          <div class="node-icon">🌐</div>
+          <div class="node-meta">
+            <div class="node-title">Root Nameserver</div>
+            <div class="node-subtitle">a.root-servers.net · top of the hierarchy</div>
+          </div>
+        </div>
+        <div class="node-message" id="msg-root"></div>
+      </div>
+
+      <div class="connector" id="conn-3"><div class="packet" id="pkt-3"></div></div>
+
+      <!-- TLD -->
+      <div class="server-node" id="node-tld" style="--node-color: var(--c-tld)">
+        <div class="node-header">
+          <div class="node-icon">📂</div>
+          <div class="node-meta">
+            <div class="node-title">TLD Nameserver</div>
+            <div class="node-subtitle" id="tld-subtitle">a.gtld-servers.net · handles .com</div>
+          </div>
+        </div>
+        <div class="node-message" id="msg-tld"></div>
+      </div>
+
+      <div class="connector" id="conn-4"><div class="packet" id="pkt-4"></div></div>
+
+      <!-- Authoritative -->
+      <div class="server-node" id="node-auth" style="--node-color: var(--c-auth)">
+        <div class="node-header">
+          <div class="node-icon">📋</div>
+          <div class="node-meta">
+            <div class="node-title">Authoritative Nameserver</div>
+            <div class="node-subtitle" id="auth-subtitle">ns1.google.com · owns this domain</div>
+          </div>
+        </div>
+        <div class="node-message" id="msg-auth"></div>
+        <div class="cname-chain" id="cname-chain"></div>
+      </div>
+
+    </div>
+
+    <!-- Right panel -->
+    <div class="right-panel">
+
+      <!-- Controls -->
+      <div class="panel-card">
+        <h3>Controls</h3>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <button class="btn-step" id="btn-next" onclick="nextStep()" disabled>▶ Next Step</button>
+          <button class="btn-auto" id="btn-auto" onclick="autoPlay()" disabled>⚡ Auto Play</button>
+          <button class="btn-reset" onclick="resetAll()">↺ Reset</button>
+        </div>
+        <div class="speed-row" id="speed-row" style="margin-top:12px; align-items:center; display:none">
+          <div class="speed-dot" id="sd1"></div>
+          <div class="speed-dot" id="sd2"></div>
+          <div class="speed-dot" id="sd3"></div>
+          <div class="speed-dot" id="sd4"></div>
+          <div class="speed-dot" id="sd5"></div>
+          <span class="speed-label" id="speed-label" style="margin-left:8px"></span>
+        </div>
+      </div>
+
+      <!-- Result -->
+      <div class="result-card" id="result-card">
+        <div class="result-label">Resolved</div>
+        <div class="result-ip" id="result-ip">—</div>
+        <div class="result-meta">
+          <div class="result-meta-item">
+            <div class="k">record type</div>
+            <div class="v" id="r-type">A</div>
+          </div>
+          <div class="result-meta-item">
+            <div class="k">TTL</div>
+            <div class="v" id="r-ttl">300s</div>
+          </div>
+          <div class="result-meta-item">
+            <div class="k">steps taken</div>
+            <div class="v" id="r-steps">8</div>
+          </div>
+          <div class="result-meta-item">
+            <div class="k">cached</div>
+            <div class="v" id="r-cached">No</div>
+          </div>
+        </div>
+        <div class="ttl-bar-wrap">
+          <div class="ttl-bar-label">
+            <span>TTL countdown</span>
+            <span id="ttl-countdown">300s</span>
+          </div>
+          <div class="ttl-bar"><div class="ttl-bar-fill" id="ttl-fill"></div></div>
+        </div>
+      </div>
+
+      <!-- Steps log -->
+      <div class="panel-card">
+        <h3>Resolution Log</h3>
+        <div id="steps-log">
+          <div style="font-size:12px; color:var(--text-dim); font-family:'JetBrains Mono',monospace;">
+            Enter a domain and click Resolve to begin...
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Live Graph Packet Tracer -->
+  <div class="graph-tracer-section">
+    <div class="graph-tracer-header">
+      <h3>📡 Live Packet Tracer — Network Graph</h3>
+      <div class="graph-live-badge" id="glb">
+        <div class="live-dot"></div>LIVE
+      </div>
+    </div>
+    <canvas id="graph-canvas"></canvas>
+    <div class="graph-info-bar">
+      <div class="graph-route" id="groute">Enter a domain and click Resolve to see live packet flow…</div>
+      <div class="graph-hops" id="ghops"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// DNS data per domain
+const domainData = {
+  'google.com':    { ip: '142.250.182.46', ttl: 300,  auth: 'ns1.google.com',      tld: '.com',  type: 'A', cname: null },
+  'github.com':    { ip: '140.82.121.4',   ttl: 3600, auth: 'ns-421.awsdns-52.com', tld: '.com',  type: 'A', cname: null },
+  'youtube.com':   { ip: '142.250.195.14', ttl: 300,  auth: 'ns1.google.com',      tld: '.com',  type: 'A', cname: null },
+  'stackoverflow.com': { ip: '151.101.1.69', ttl: 1800, auth: 'ns1.stackoverflow.com', tld: '.com', type: 'A', cname: null },
+  'wikipedia.org': { ip: '208.80.154.232', ttl: 600,  auth: 'ns0.wikimedia.org',   tld: '.org',  type: 'A', cname: null },
+  'amazon.com':    { ip: '205.251.242.103',ttl: 900,  auth: 'ns1.p31.dynect.net',  tld: '.com',  type: 'A', cname: null },
+};
+
+const tldServers = {
+  '.com': 'a.gtld-servers.net',
+  '.org': 'b0.org.afilias-nst.org',
+  '.in':  'ns1.registry.in',
+  '.net': 'a.gtld-servers.net',
+};
+
+const cnameData = {
+  'google.com': null,
+  'github.com': null,
+  'youtube.com': null,
+};
+
+// Cache
+const dnsCache = {};
+let currentDomain = '';
+let currentStep = 0;
+let currentRecord = 'A';
+let autoTimer = null;
+let ttlTimer = null;
+let ttlSeconds = 300;
+
+const nodes = ['browser', 'resolver', 'root', 'tld', 'auth'];
+
+function setRecordType(type, btn) {
+  currentRecord = type;
+  document.querySelectorAll('.record-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+function getDomainData(domain) {
+  const d = domain.toLowerCase().trim();
+  if (domainData[d]) return domainData[d];
+  // Generate for unknown domains
+  const parts = d.split('.');
+  const tld = '.' + parts[parts.length - 1];
+  return {
+    ip: `${randIP()}`,
+    ttl: [60,300,600,1800,3600][Math.floor(Math.random()*5)],
+    auth: `ns1.${d}`,
+    tld: tld,
+    type: 'A',
+    cname: null
+  };
+}
+
+function randIP() {
+  return `${rand(1,254)}.${rand(0,255)}.${rand(0,255)}.${rand(1,254)}`;
+}
+function rand(a,b){ return Math.floor(Math.random()*(b-a+1))+a; }
+
+function buildSteps(domain, data, isCached, recordType) {
+  const tld = data.tld || '.com';
+  const tldServer = tldServers[tld] || 'a.gtld-servers.net';
+  const ip = recordType === 'MX' ? `mail.${domain}` : data.ip;
+
+  if (isCached) {
+    return [
+      { node: 'browser',   msg: `Querying DNS for <b>${domain}</b> (${recordType} record)...`, log: `Browser requests <strong>${domain}</strong> resolution` },
+      { node: 'resolver',  msg: `⚡ Cache hit! <b>${domain}</b> was recently resolved. TTL still valid.`, log: `Resolver found <strong>${domain}</strong> in cache — skipping chain` },
+      { node: 'browser',   msg: `✓ Cached IP returned: <b>${ip}</b>`, log: `Browser received cached IP: <strong>${ip}</strong>` },
+    ];
+  }
+
+  const steps = [
+    { node: 'browser',  msg: `Initiating DNS query for <b>${domain}</b> (${recordType} record)...`, log: `Browser needs IP for <strong>${domain}</strong> — checks local cache: miss` },
+    { node: 'resolver', msg: `Query received. Checking resolver cache... miss. Starting iterative lookup.`, log: `Recursive resolver <strong>8.8.8.8</strong> begins lookup` },
+    { node: 'root',     msg: `"I don't know ${domain} but the <b>${tld}</b> TLD is handled by <b>${tldServer}</b>"`, log: `Root nameserver points to <strong>${tld} TLD server</strong>` },
+    { node: 'tld',      msg: `"I handle <b>${tld}</b> domains. The authoritative server for <b>${domain}</b> is <b>${data.auth}</b>"`, log: `TLD server points to authoritative: <strong>${data.auth}</strong>` },
+    { node: 'auth',     msg: `Query: ${recordType} record for <b>${domain}</b>? Answer: <b>${ip}</b> (TTL: ${data.ttl}s)`, log: `Auth nameserver returns <strong>${ip}</strong> with TTL <strong>${data.ttl}s</strong>` },
+    { node: 'resolver', msg: `Caching <b>${domain} → ${ip}</b> for ${data.ttl}s. Sending answer to browser.`, log: `Resolver caches result, forwards to browser` },
+    { node: 'browser',  msg: `✓ Resolved! <b>${domain}</b> = <b>${ip}</b>. Connecting...`, log: `Browser connects to <strong>${ip}</strong> — page loads!` },
+  ];
+
+  return steps;
+}
+
+let steps = [];
+let resolving = false;
+
+function startResolution() {
+  const domain = document.getElementById('domain-input').value.trim() || 'google.com';
+  currentDomain = domain;
+  resetVisuals();
+  GT.reset(); // graph tracer reset
+
+  const data = getDomainData(domain);
+  const isCached = !!dnsCache[domain + currentRecord];
+
+  // Update TLD subtitle
+  const tld = data.tld || '.com';
+  document.getElementById('tld-subtitle').textContent =
+    `${tldServers[tld] || 'a.gtld-servers.net'} · handles ${tld}`;
+  document.getElementById('auth-subtitle').textContent =
+    `${data.auth} · owns this domain`;
+
+  // Cache banner
+  const banner = document.getElementById('cache-banner');
+  if (isCached) {
+    banner.classList.add('show');
+  } else {
+    banner.classList.remove('show');
+  }
+
+  steps = buildSteps(domain, data, isCached, currentRecord);
+
+  document.getElementById('btn-next').disabled = false;
+  document.getElementById('btn-auto').disabled = false;
+  document.getElementById('btn-resolve').disabled = true;
+  document.getElementById('steps-log').innerHTML = '';
+
+  resolving = true;
+  currentStep = 0;
+}
+
+function activateNode(nodeId) {
+  nodes.forEach(n => {
+    const el = document.getElementById('node-' + n);
+    el.classList.remove('active');
+    if (el._wasActive) {
+      el.classList.add('done');
+      el._wasActive = false;
+    }
+  });
+  const el = document.getElementById('node-' + nodeId);
+  el.classList.remove('done');
+  el.classList.add('active');
+  el._wasActive = true;
+  // graph tracer
+  GT.setActive(nodeId);
+}
+
+function showMessage(nodeId, msg) {
+  const el = document.getElementById('msg-' + nodeId);
+  el.innerHTML = msg;
+  el.classList.add('visible');
+}
+
+function addLog(num, text) {
+  const log = document.getElementById('steps-log');
+  const item = document.createElement('div');
+  item.className = 'step-item';
+  item.innerHTML = `<div class="step-num">${num}</div><div class="step-text">${text}</div>`;
+  log.appendChild(item);
+  setTimeout(() => item.classList.add('visible'), 30);
+  log.scrollTop = log.scrollHeight;
+}
+
+function animatePacket(idx, direction) {
+  const pkt = document.getElementById('pkt-' + idx);
+  if (!pkt) return;
+  pkt.className = 'packet';
+  void pkt.offsetWidth;
+  pkt.classList.add(direction === 'down' ? 'going-down' : 'going-up');
+}
+
+function nextStep() {
+  if (currentStep >= steps.length) {
+    finishResolution();
+    return;
+  }
+
+  const s = steps[currentStep];
+  activateNode(s.node);
+  showMessage(s.node, s.msg);
+  addLog(currentStep + 1, s.log);
+
+  // Animate packet on connectors
+  const nodeOrder = ['browser','resolver','root','tld','auth','resolver','browser'];
+  const idx = nodeOrder.indexOf(s.node);
+  if (idx > 0) animatePacket(Math.min(idx, 4), idx <= 4 ? 'down' : 'up');
+
+  // Update progress
+  const pct = Math.round(((currentStep + 1) / steps.length) * 100);
+  document.getElementById('progress-fill').style.width = pct + '%';
+
+  currentStep++;
+
+  // fire graph packet from current node → next node
+  GT.stepPacket(steps, currentStep - 1);
+
+  if (currentStep >= steps.length) {
+    setTimeout(finishResolution, 500);
+  }
+}
+
+function finishResolution() {
+  const domain = currentDomain;
+  const data = getDomainData(domain);
+  const isCached = !!dnsCache[domain + currentRecord];
+  const ip = currentRecord === 'MX' ? `mail.${domain}` : data.ip;
+
+  // Cache the domain
+  dnsCache[domain + currentRecord] = true;
+
+  // Show result card
+  const card = document.getElementById('result-card');
+  card.classList.add('show');
+  document.getElementById('result-ip').textContent = ip;
+  document.getElementById('r-type').textContent = currentRecord;
+  document.getElementById('r-ttl').textContent = data.ttl + 's';
+  document.getElementById('r-steps').textContent = steps.length;
+  document.getElementById('r-cached').textContent = isCached ? 'Yes ⚡' : 'No';
+
+  // TTL countdown
+  clearInterval(ttlTimer);
+  ttlSeconds = data.ttl;
+  updateTTL();
+  ttlTimer = setInterval(() => {
+    ttlSeconds = Math.max(0, ttlSeconds - 1);
+    updateTTL();
+    if (ttlSeconds <= 0) {
+      clearInterval(ttlTimer);
+      delete dnsCache[domain + currentRecord];
+    }
+  }, 1000);
+
+  // CNAME chain
+  if (currentRecord === 'CNAME') {
+    const chain = document.getElementById('cname-chain');
+    chain.innerHTML = `<span style="color:var(--text-muted)">www.${domain}</span><span class="arrow">→</span>${domain}<span class="arrow">→</span><span class="final">${ip}</span>`;
+    chain.classList.add('show');
+  }
+
+  // Speed indicator
+  const speedRow = document.getElementById('speed-row');
+  speedRow.style.display = 'flex';
+  const dots = isCached ? 5 : Math.min(5, Math.ceil(steps.length / 1.5));
+  for (let i = 1; i <= 5; i++) {
+    document.getElementById('sd' + i).classList.toggle('lit', i <= dots);
+  }
+  document.getElementById('speed-label').textContent = isCached ? 'Instant (cached)' : `${steps.length} hops`;
+
+  document.getElementById('btn-next').disabled = true;
+  document.getElementById('btn-auto').disabled = true;
+  document.getElementById('btn-resolve').disabled = false;
+  document.getElementById('progress-fill').style.width = '100%';
+
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+  GT.finish(currentDomain, ip);
+}
+
+function updateTTL() {
+  const data = getDomainData(currentDomain);
+  const total = data.ttl || 300;
+  const pct = Math.round((ttlSeconds / total) * 100);
+  document.getElementById('ttl-fill').style.width = pct + '%';
+  document.getElementById('ttl-countdown').textContent = ttlSeconds + 's';
+  document.getElementById('r-ttl').textContent = ttlSeconds + 's';
+
+  // Color shift as TTL expires
+  const fill = document.getElementById('ttl-fill');
+  if (pct > 50) fill.style.background = 'var(--accent2)';
+  else if (pct > 20) fill.style.background = 'var(--accent3)';
+  else fill.style.background = 'var(--accent4)';
+}
+
+function autoPlay() {
+  if (autoTimer) return;
+  const btn = document.getElementById('btn-auto');
+  btn.textContent = '⏸ Playing...';
+  btn.disabled = true;
+  autoTimer = setInterval(() => {
+    if (currentStep >= steps.length) {
+      clearInterval(autoTimer);
+      autoTimer = null;
+      return;
+    }
+    nextStep();
+  }, 900);
+}
+
+function resetVisuals() {
+  nodes.forEach(n => {
+    const el = document.getElementById('node-' + n);
+    el.classList.remove('active', 'done');
+    el._wasActive = false;
+    const msg = document.getElementById('msg-' + n);
+    msg.classList.remove('visible');
+    msg.innerHTML = '';
+  });
+  document.getElementById('result-card').classList.remove('show');
+  document.getElementById('cname-chain').classList.remove('show');
+  document.getElementById('steps-log').innerHTML = '';
+  document.getElementById('progress-fill').style.width = '0%';
+  document.getElementById('speed-row').style.display = 'none';
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+  if (ttlTimer) { clearInterval(ttlTimer); ttlTimer = null; }
+  document.getElementById('btn-auto').textContent = '⚡ Auto Play';
+}
+
+function resetAll() {
+  resetVisuals();
+  document.getElementById('btn-next').disabled = true;
+  document.getElementById('btn-auto').disabled = true;
+  document.getElementById('btn-resolve').disabled = false;
+  document.getElementById('cache-banner').classList.remove('show');
+  currentStep = 0;
+  steps = [];
+  resolving = false;
+  document.getElementById('steps-log').innerHTML =
+    '<div style="font-size:12px;color:var(--text-dim);font-family:\'JetBrains Mono\',monospace;">Enter a domain and click Resolve to begin...</div>';
+  GT.idle();
+}
+
+// Allow Enter key
+document.getElementById('domain-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') startResolution();
+});
+
+// ═══════════════════════════════════════════════
+//  GT — Live Graph Packet Tracer Engine
+// ═══════════════════════════════════════════════
+const GT = (function() {
+  const cv = document.getElementById('graph-canvas');
+  const cx = cv.getContext('2d');
+  const badge = document.getElementById('glb');
+  const routeEl = document.getElementById('groute');
+  const hopsEl  = document.getElementById('ghops');
+
+  const NODE_COLORS = {
+    browser:  '#b794f4',
+    resolver: '#63b3ed',
+    root:     '#f6ad55',
+    tld:      '#68d391',
+    auth:     '#fc8181',
+  };
+
+  const GNODES = [
+    { id:'browser',  label:'Browser',   icon:'🖥️',  color:NODE_COLORS.browser  },
+    { id:'resolver', label:'Resolver',  icon:'🔄',  color:NODE_COLORS.resolver },
+    { id:'root',     label:'Root NS',   icon:'🌐',  color:NODE_COLORS.root     },
+    { id:'tld',      label:'TLD NS',    icon:'📂',  color:NODE_COLORS.tld      },
+    { id:'auth',     label:'Auth NS',   icon:'📋',  color:NODE_COLORS.auth     },
+  ];
+
+  const PACKET_LABELS = {
+    'browser→resolver': 'DNS Query',
+    'resolver→root':    'Recurse',
+    'root→tld':         'Refer TLD',
+    'tld→auth':         'Refer Auth',
+    'auth→resolver':    'IP Answer',
+    'resolver→browser': 'Final IP',
+  };
+
+  let pkts = [];
+  let activeSet = new Set();
+  let doneSet   = new Set();
+  let hopCount  = 0;
+  let raf       = null;
+  let lastT     = null;
+
+  // Layout nodes in a horizontal arc
+  function layout() {
+    const w = cv.width  / (window.devicePixelRatio || 1);
+    const h = cv.height / (window.devicePixelRatio || 1);
+    const pad = 68, n = GNODES.length;
+    const step = (w - pad * 2) / (n - 1);
+    GNODES.forEach((nd, i) => {
+      nd.x = pad + i * step;
+      nd.y = h * 0.42 + Math.sin((i / (n-1)) * Math.PI) * 40;
+    });
+  }
+
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = cv.parentElement.clientWidth;
+    const h = 200;
+    cv.width  = w * dpr;
+    cv.height = h * dpr;
+    cv.style.width  = w + 'px';
+    cv.style.height = h + 'px';
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    layout();
+  }
+
+  // ── draw one frame ──
+  function frame(ts) {
+    const w = cv.width  / (window.devicePixelRatio || 1);
+    const h = cv.height / (window.devicePixelRatio || 1);
+    const dt = lastT ? Math.min((ts - lastT) / 1000, 0.08) : 0;
+    lastT = ts;
+
+    cx.clearRect(0, 0, w, h);
+    drawEdges();
+    drawNodes();
+    drawPackets(dt);
+
+    raf = requestAnimationFrame(frame);
+  }
+
+  function drawEdges() {
+    for (let i = 0; i < GNODES.length - 1; i++) {
+      const a = GNODES[i], b = GNODES[i+1];
+      cx.save();
+      cx.beginPath();
+      cx.moveTo(a.x, a.y);
+      cx.lineTo(b.x, b.y);
+      cx.strokeStyle = 'rgba(99,179,237,0.13)';
+      cx.lineWidth = 2;
+      cx.setLineDash([5, 7]);
+      cx.stroke();
+      cx.setLineDash([]);
+      cx.restore();
+    }
+  }
+
+  function drawNodes() {
+    const w = cv.width / (window.devicePixelRatio || 1);
+    const h = cv.height / (window.devicePixelRatio || 1);
+    GNODES.forEach(nd => {
+      const isActive = activeSet.has(nd.id);
+      const isDone   = doneSet.has(nd.id);
+      const R = 26;
+
+      cx.save();
+
+      // Glow
+      if (isActive) {
+        const g = cx.createRadialGradient(nd.x, nd.y, R*0.2, nd.x, nd.y, R*2.6);
+        g.addColorStop(0, nd.color + '55');
+        g.addColorStop(1, 'transparent');
+        cx.beginPath();
+        cx.arc(nd.x, nd.y, R*2.6, 0, Math.PI*2);
+        cx.fillStyle = g;
+        cx.fill();
+      }
+
+      // Circle fill
+      cx.beginPath();
+      cx.arc(nd.x, nd.y, R, 0, Math.PI*2);
+      cx.fillStyle = isActive ? nd.color + '30' : '#111827cc';
+      cx.fill();
+
+      // Circle border
+      cx.strokeStyle = isActive ? nd.color : (isDone ? nd.color + '70' : 'rgba(99,179,237,0.2)');
+      cx.lineWidth = isActive ? 2.5 : 1.5;
+      cx.stroke();
+
+      // Done ring
+      if (isDone && !isActive) {
+        cx.beginPath();
+        cx.arc(nd.x, nd.y, R+4, 0, Math.PI*2);
+        cx.strokeStyle = '#68d391' + '44';
+        cx.lineWidth = 1.5;
+        cx.stroke();
+      }
+
+      // Icon
+      cx.font = '15px serif';
+      cx.textAlign = 'center';
+      cx.textBaseline = 'middle';
+      cx.fillText(nd.icon, nd.x, nd.y - 2);
+
+      // Label
+      cx.font = '600 10px Syne, sans-serif';
+      cx.fillStyle = isActive ? nd.color : 'rgba(113,128,150,0.85)';
+      cx.fillText(nd.label, nd.x, nd.y + R + 14);
+
+      // Done tick
+      if (isDone && !isActive) {
+        cx.font = 'bold 10px sans-serif';
+        cx.fillStyle = '#68d391';
+        cx.fillText('✓', nd.x + R*0.65, nd.y - R*0.55);
+      }
+
+      cx.restore();
+    });
+  }
+
+  function drawPackets(dt) {
+    const SPEED = 1.35;
+    pkts = pkts.filter(p => p.t < 1.08);
+    pkts.forEach(p => {
+      p.t += dt * SPEED;
+      const t = Math.min(p.t, 1);
+      const from = GNODES[p.fi];
+      const to   = GNODES[p.ti];
+      if (!from || !to) return;
+
+      const x = from.x + (to.x - from.x) * t;
+      const arcY = -36 * Math.sin(t * Math.PI);
+      const y = from.y + (to.y - from.y) * t + arcY;
+      const alpha = t > 0.82 ? 1 - ((t - 0.82) / 0.18) : 1;
+
+      // Trail
+      const t0 = Math.max(0, t - 0.14);
+      const tx = from.x + (to.x - from.x) * t0;
+      const ty = from.y + (to.y - from.y) * t0 + (-36 * Math.sin(t0 * Math.PI));
+      cx.save();
+      cx.globalAlpha = alpha * 0.7;
+      const grad = cx.createLinearGradient(tx, ty, x, y);
+      grad.addColorStop(0, 'transparent');
+      grad.addColorStop(1, p.color);
+      cx.beginPath();
+      cx.moveTo(tx, ty);
+      cx.lineTo(x, y);
+      cx.strokeStyle = grad;
+      cx.lineWidth = 3;
+      cx.stroke();
+      cx.restore();
+
+      // Dot
+      cx.save();
+      cx.globalAlpha = alpha;
+      cx.beginPath();
+      cx.arc(x, y, 6, 0, Math.PI*2);
+      cx.fillStyle = p.color;
+      cx.shadowColor = p.color;
+      cx.shadowBlur = 14;
+      cx.fill();
+      cx.shadowBlur = 0;
+
+      // Tag
+      cx.font = '600 9px JetBrains Mono, monospace';
+      cx.textAlign = 'center';
+      const tw = cx.measureText(p.label).width + 12;
+      const tx2 = x, ty2 = y - 14;
+      cx.fillStyle = 'rgba(0,0,0,0.72)';
+      cx.beginPath();
+      if (cx.roundRect) cx.roundRect(tx2 - tw/2, ty2 - 13, tw, 13, 4);
+      else cx.rect(tx2 - tw/2, ty2 - 13, tw, 13);
+      cx.fill();
+      cx.fillStyle = p.color;
+      cx.fillText(p.label, tx2, ty2 - 2);
+      cx.restore();
+    });
+  }
+
+  function nodeIdx(id) { return GNODES.findIndex(n => n.id === id); }
+
+  function sendPacket(fromId, toId, label, color) {
+    const fi = nodeIdx(fromId), ti = nodeIdx(toId);
+    if (fi < 0 || ti < 0) return;
+    hopCount++;
+    pkts.push({ fi, ti, t: 0, color, label });
+    const from = GNODES[fi], to = GNODES[ti];
+    routeEl.innerHTML = `Packet: <span class="hl">${from.label}</span> → <span class="hl">${to.label}</span> &nbsp;·&nbsp; ${label}`;
+    hopsEl.innerHTML  = `hop <b>${hopCount}</b>`;
+  }
+
+  // ── Public API ──
+  const api = {
+    reset() {
+      pkts = [];
+      activeSet.clear();
+      doneSet.clear();
+      hopCount = 0;
+      badge.classList.add('on');
+      routeEl.innerHTML = 'Resolving…';
+      hopsEl.innerHTML  = '';
+    },
+
+    idle() {
+      pkts = [];
+      activeSet.clear();
+      doneSet.clear();
+      hopCount = 0;
+      badge.classList.remove('on');
+      routeEl.innerHTML = 'Enter a domain and click Resolve to see live packet flow…';
+      hopsEl.innerHTML  = '';
+    },
+
+    setActive(nodeId) {
+      activeSet.forEach(id => doneSet.add(id));
+      activeSet.clear();
+      activeSet.add(nodeId);
+    },
+
+    stepPacket(steps, stepIdx) {
+      const s    = steps[stepIdx];
+      const next = steps[stepIdx + 1];
+      if (!s || !next) return;
+      const ORDER = ['browser','resolver','root','tld','auth'];
+      const ci = ORDER.indexOf(s.node);
+      const ni = ORDER.indexOf(next.node);
+      if (ci < 0 || ni < 0) return;
+      const fromId = s.node;
+      const toId   = next.node;
+      const key    = fromId + '→' + toId;
+      const label  = PACKET_LABELS[key] || 'Packet';
+      sendPacket(fromId, toId, label, NODE_COLORS[fromId] || '#63b3ed');
+    },
+
+    finish(domain, ip) {
+      badge.classList.remove('on');
+      setTimeout(() => sendPacket('auth', 'resolver', 'IP Answer', NODE_COLORS.auth),      80);
+      setTimeout(() => sendPacket('resolver', 'browser', 'Final IP', NODE_COLORS.resolver), 650);
+      setTimeout(() => {
+        activeSet.forEach(id => doneSet.add(id));
+        activeSet.clear();
+        routeEl.innerHTML = `✓ <span class="hl">${domain}</span> resolved → <span class="hl">${ip}</span>`;
+        hopsEl.innerHTML  = `<b>${hopCount}</b> total hops`;
+      }, 1400);
+    },
+  };
+
+  // Size canvas and start render loop
+  function doResize() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = cv.parentElement ? cv.parentElement.clientWidth : 800;
+    cv.width  = w * dpr;
+    cv.height = 200 * dpr;
+    cv.style.width  = w + 'px';
+    cv.style.height = '200px';
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    layout();
+  }
+  doResize();
+  window.addEventListener('resize', doResize);
+  requestAnimationFrame(frame);
+
+  return api;
+})();
+</script>
+</body>
+</html>
